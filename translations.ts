@@ -115,6 +115,8 @@ const en: Translation = {
   deleteEntry: "Delete Entry",
   confirmDelete: "Confirm Delete",
   deleteConfirmationMessage: (entryInfo: string) => `Are you sure you want to delete this time entry? ${entryInfo}`,
+  confirmDeleteEmployee: "Confirm Employee Deletion",
+  deleteEmployeeConfirmationMessage: (name: string) => `Are you sure you want to delete ${name}? This will permanently delete their profile, all time entries, and notes. This action cannot be undone.`,
   date: "Date",
   startTime: "Start Time",
   endTime: "End Time",
@@ -123,6 +125,7 @@ const en: Translation = {
   avgHours: "Avg Hours/Day",
   overallSummary: "Overall Summary",
   employeeLeaderboard: "Employee Leaderboard",
+  todaysShifts: "Today's Shifts",
 
   // Generic Actions
   close: "Close",
@@ -324,6 +327,8 @@ const vi: Translation = {
   deleteEntry: "Xóa ca",
   confirmDelete: "Xác nhận xóa",
   deleteConfirmationMessage: (entryInfo: string) => `Bạn có chắc muốn xóa ca làm việc này không? ${entryInfo}`,
+  confirmDeleteEmployee: "Xác nhận Xóa Nhân viên",
+  deleteEmployeeConfirmationMessage: (name: string) => `Bạn có chắc chắn muốn xóa ${name} không? Thao tác này sẽ xóa vĩnh viễn hồ sơ, tất cả các mục chấm công và ghi chú của họ. Không thể hoàn tác hành động này.`,
   date: "Ngày",
   startTime: "Giờ bắt đầu",
   endTime: "Giờ kết thúc",
@@ -332,6 +337,7 @@ const vi: Translation = {
   avgHours: "Giờ TB/Ngày",
   overallSummary: "Tổng quan chung",
   employeeLeaderboard: "Bảng xếp hạng nhân viên",
+  todaysShifts: "Các ca làm việc hôm nay",
 
   // Generic Actions
   close: "Đóng",
@@ -533,6 +539,8 @@ const th: Translation = {
   deleteEntry: "ลบรายการ",
   confirmDelete: "ยืนยันการลบ",
   deleteConfirmationMessage: (entryInfo: string) => `คุณแน่ใจหรือไม่ว่าต้องการลบรายการเวลานี้? ${entryInfo}`,
+  confirmDeleteEmployee: "ยืนยันการลบพนักงาน",
+  deleteEmployeeConfirmationMessage: (name: string) => `คุณแน่ใจหรือไม่ว่าต้องการลบ ${name}? การดำเนินการนี้จะลบโปรไฟล์ รายการเวลาทั้งหมด และบันทึกต่างๆ อย่างถาวร การกระทำนี้ไม่สามารถย้อนกลับได้`,
   date: "วันที่",
   startTime: "เวลาเริ่มต้น",
   endTime: "เวลาสิ้นสุด",
@@ -541,6 +549,7 @@ const th: Translation = {
   avgHours: "ชม.เฉลี่ย/วัน",
   overallSummary: "สรุปโดยรวม",
   employeeLeaderboard: "กระดานผู้นำพนักงาน",
+  todaysShifts: "กะทำงานวันนี้",
 
   // Generic Actions
   close: "ปิด",

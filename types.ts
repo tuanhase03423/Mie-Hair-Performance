@@ -172,6 +172,8 @@ export type Translation = {
   deleteEntry: string;
   confirmDelete: string;
   deleteConfirmationMessage: (entryInfo: string) => string;
+  confirmDeleteEmployee: string;
+  deleteEmployeeConfirmationMessage: (name: string) => string;
   date: string;
   startTime: string;
   endTime: string;
@@ -180,6 +182,7 @@ export type Translation = {
   avgHours: string;
   overallSummary: string;
   employeeLeaderboard: string;
+  todaysShifts: string;
   
   // Generic Actions
   close: string;

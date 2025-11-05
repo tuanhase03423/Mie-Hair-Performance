@@ -1,4 +1,5 @@
 
+
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { supabase } from '../lib/supabase';
 import { useSettings } from '../context/SettingsContext';
@@ -23,6 +24,121 @@ const formatDuration = (hours: number) => {
     const h = Math.floor(totalMinutes / 60);
     const m = totalMinutes % 60;
     return `${h}h ${m}m`;
+};
+
+// Helper component for live duration
+const LiveDuration: React.FC<{ startISO: string }> = ({ startISO }) => {
+  const [duration, setDuration] = useState('...');
+
+  useEffect(() => {
+    const updateDuration = () => {
+      const durationMs = new Date().getTime() - new Date(startISO).getTime();
+      const hours = String(Math.floor(durationMs / 3600000)).padStart(2, '0');
+      const minutes = String(Math.floor((durationMs % 3600000) / 60000)).padStart(2, '0');
+      const seconds = String(Math.floor((durationMs % 60000) / 1000)).padStart(2, '0');
+      setDuration(`${hours}:${minutes}:${seconds}`);
+    };
+
+    updateDuration();
+    const timerId = window.setInterval(updateDuration, 1000);
+    return () => window.clearInterval(timerId);
+  }, [startISO]);
+
+  return <span className="font-mono text-amber-600 dark:text-amber-400">{duration}</span>;
+};
+
+// Component to show today's shifts for one or all employees
+const TodaysShifts: React.FC<{ selectedEmployee: Profile | null; allEmployees: Profile[] }> = ({ selectedEmployee, allEmployees }) => {
+    const { t, language } = useSettings();
+    const [todaysEntries, setTodaysEntries] = useState<TimeEntry[]>([]);
+    const [loading, setLoading] = useState(true);
+
+    const timeFormatter = useMemo(() => new Intl.DateTimeFormat(language, { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Ho_Chi_Minh' }), [language]);
+    
+    const employeeMap = useMemo(() => {
+        const map = new Map<string, Profile>();
+        allEmployees.forEach(emp => map.set(emp.id, emp));
+        return map;
+    }, [allEmployees]);
+
+
+    const fetchTodaysEntries = useCallback(async () => {
+        // No need to set loading to true here to avoid flickering on interval refresh
+        const today = new Date();
+        today.setHours(0, 0, 0, 0);
+        const tomorrow = new Date(today);
+        tomorrow.setDate(tomorrow.getDate() + 1);
+
+        let query = supabase
+            .from('time_entries')
+            .select('*')
+            .gte('start_time', today.toISOString())
+            .lt('start_time', tomorrow.toISOString())
+            .order('start_time', { ascending: true });
+
+        if (selectedEmployee) {
+            query = query.eq('user_id', selectedEmployee.id);
+        }
+
+        const { data, error } = await query;
+        if (error) {
+            console.error("Error fetching today's entries:", error);
+            setTodaysEntries([]);
+        } else {
+            setTodaysEntries(data || []);
+        }
+        setLoading(false);
+    }, [selectedEmployee]);
+
+    useEffect(() => {
+        setLoading(true);
+        fetchTodaysEntries();
+        const interval = setInterval(fetchTodaysEntries, 60000); // Refresh every minute
+        return () => clearInterval(interval);
+    }, [fetchTodaysEntries]);
+    
+    const renderEntry = (entry: TimeEntry) => {
+        const employee = !selectedEmployee ? employeeMap.get(entry.user_id) : null;
+        return (
+            <li key={entry.id} className="flex items-center justify-between p-3 bg-gray-50 dark:bg-gray-700/50 rounded-lg animate-fadeIn">
+                <div className="flex items-center gap-3">
+                    {employee && (
+                        employee.avatar_url ?
+                        <img src={employee.avatar_url} alt={employee.full_name || ''} className="w-8 h-8 rounded-full object-cover"/>
+                        : <div className="w-8 h-8 rounded-full bg-gray-300 dark:bg-gray-600 flex items-center justify-center text-sm">{(employee.full_name || '?').charAt(0)}</div>
+                    )}
+                    <div>
+                        {employee && <p className="text-sm font-semibold text-gray-800 dark:text-gray-200">{employee.full_name}</p>}
+                        <p className="text-sm font-mono text-gray-600 dark:text-gray-400">
+                            {timeFormatter.format(new Date(entry.start_time))} - {entry.end_time ? timeFormatter.format(new Date(entry.end_time)) : <span className="text-green-500">{t.shiftInProgress}</span>}
+                        </p>
+                    </div>
+                </div>
+                <div>
+                    {entry.end_time ? 
+                        <span className="font-semibold">{formatDuration(calculateHours(entry.start_time, entry.end_time))}</span>
+                        : <LiveDuration startISO={entry.start_time} />
+                    }
+                </div>
+            </li>
+        )
+    };
+
+
+    return (
+        <div className="bg-white dark:bg-gray-800/50 rounded-lg shadow-md p-4">
+            <h3 className="font-bold text-lg mb-4 text-gray-700 dark:text-gray-300">{t.todaysShifts} ({new Date().toLocaleDateString(language)})</h3>
+            {loading ? (
+                <div className="text-center py-4 text-gray-500">Đang tải dữ liệu hôm nay...</div>
+            ) : todaysEntries.length === 0 ? (
+                <div className="text-center py-4 text-gray-500">Không có ca làm việc nào được ghi nhận hôm nay.</div>
+            ) : (
+                <ul className="space-y-2 max-h-60 overflow-y-auto">
+                    {todaysEntries.map(renderEntry)}
+                </ul>
+            )}
+        </div>
+    );
 };
 
 // Local Calendar Components
@@ -133,6 +249,25 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({ onOpenNoteModal, onMana
         setIsEditModalOpen(true);
     };
 
+    const handleDeleteEmployee = async (employee: Profile) => {
+        if (!window.confirm(t.deleteEmployeeConfirmationMessage(employee.full_name || employee.id))) {
+            return;
+        }
+        setLoading(true);
+        // RLS is set up to cascade deletes from profiles table. This is the best we can do from client-side.
+        const { error } = await supabase.from('profiles').delete().eq('id', employee.id);
+        
+        if (error) {
+            console.error("Error deleting employee:", error);
+            alert(`Failed to delete employee: ${error.message}`);
+        } else {
+            if (selectedEmployee?.id === employee.id) {
+                setSelectedEmployee(null);
+            }
+            fetchEmployees(); // Refreshes the list and sets loading to false
+        }
+    };
+
     const handleSaveEmployeeProfile = async (updatedProfile: Profile) => {
         const { error } = await supabase.from('profiles').update({ full_name: updatedProfile.full_name, avatar_url: updatedProfile.avatar_url, role: updatedProfile.role }).eq('id', updatedProfile.id);
         if (error) {
@@ -157,7 +292,18 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({ onOpenNoteModal, onMana
                             <div className="my-2 border-t border-gray-200 dark:border-gray-700"></div>
                             {employees.map(emp => (
                                 <li key={emp.id} className="group">
-                                    <div className="flex items-center"><button onClick={() => setSelectedEmployee(emp)} className={`flex-grow text-left p-2 rounded-md transition-colors text-sm flex items-center gap-3 ${selectedEmployee?.id === emp.id ? 'bg-[var(--accent-color)] text-white font-semibold' : 'hover:bg-gray-200 dark:hover:bg-gray-700'}`}>{emp.avatar_url ? <img src={emp.avatar_url} alt={emp.full_name || 'avatar'} className="w-8 h-8 rounded-full object-cover" /> : <div className="w-8 h-8 rounded-full bg-gray-300 dark:bg-gray-600 flex items-center justify-center text-sm font-bold text-gray-600 dark:text-gray-300">{(emp.full_name || '?').charAt(0).toUpperCase()}</div>}<span className="truncate">{emp.full_name || emp.id}</span></button><button onClick={() => openEditModal(emp)} className="p-2 rounded-full opacity-0 group-hover:opacity-100 hover:bg-gray-300 dark:hover:bg-gray-600 transition-opacity" title={`Edit ${emp.full_name}`}><EditIcon size={14} /></button></div>
+                                    <div className="flex items-center">
+                                        <button onClick={() => setSelectedEmployee(emp)} className={`flex-grow text-left p-2 rounded-md transition-colors text-sm flex items-center gap-3 ${selectedEmployee?.id === emp.id ? 'bg-[var(--accent-color)] text-white font-semibold' : 'hover:bg-gray-200 dark:hover:bg-gray-700'}`}>
+                                            {emp.avatar_url ? <img src={emp.avatar_url} alt={emp.full_name || 'avatar'} className="w-8 h-8 rounded-full object-cover" /> : <div className="w-8 h-8 rounded-full bg-gray-300 dark:bg-gray-600 flex items-center justify-center text-sm font-bold text-gray-600 dark:text-gray-300">{(emp.full_name || '?').charAt(0).toUpperCase()}</div>}
+                                            <span className="truncate">{emp.full_name || emp.id}</span>
+                                        </button>
+                                        <button onClick={(e) => { e.stopPropagation(); openEditModal(emp); }} className="p-2 rounded-full opacity-0 group-hover:opacity-100 hover:bg-gray-300 dark:hover:bg-gray-600 transition-opacity" title={`Edit ${emp.full_name}`}>
+                                            <EditIcon size={14} />
+                                        </button>
+                                        <button onClick={(e) => { e.stopPropagation(); handleDeleteEmployee(emp); }} className="p-2 rounded-full opacity-0 group-hover:opacity-100 hover:bg-red-100 dark:hover:bg-red-900/50 text-red-500 dark:text-red-400 transition-opacity" title={`Delete ${emp.full_name}`}>
+                                            <TrashIcon size={14} />
+                                        </button>
+                                    </div>
                                 </li>
                             ))}
                         </ul>
@@ -258,6 +404,7 @@ const EmployeeDetailView: React.FC<EmployeeDetailViewProps> = ({ employee, onOpe
     return (
         <div className="space-y-6">
             <SummaryHeader onRangeUpdate={onRangeUpdate} onCustomMonthChange={onCustomMonthChange} customMonthDate={calendarDate} title={t.timeEntriesFor(employee.full_name || '...')} onManageEntries={onManageEntries} />
+            <TodaysShifts selectedEmployee={employee} allEmployees={[]} />
             <MonthlySummary entries={summaryEntries} />
             <MonthlyChart entries={summaryEntries} currentDate={summaryRange.start} timeFormatter={timeFormatter} dateTimeFormatter={dateTimeFormatter} />
             <div className="bg-white dark:bg-gray-800/50 rounded-lg shadow-md p-4 mt-6">
@@ -369,7 +516,14 @@ const OverallView: React.FC<{employees: Profile[], onManageEntries: () => void}>
         setSortConfig({ key, direction });
     };
 
-    const chartData = useMemo<ChartDayData[]>(() => [...employeeStats].sort((a,b) => b.hours - a.hours).filter(stat => stat.hours > 0).map((stat, index) => ({ day: index + 1, totalHours: stat.hours, label: stat.profile.full_name?.split(' ').pop() || stat.profile.id })), [employeeStats]);
+    const chartData = useMemo<ChartDayData[]>(() => 
+        [...employeeStats]
+            .sort((a,b) => b.hours - a.hours)
+            .map((stat, index) => ({ 
+                day: index + 1, 
+                totalHours: stat.hours, 
+                label: stat.profile.full_name?.split(' ').pop() || stat.profile.id 
+            })), [employeeStats]);
     
     const SortableHeader: React.FC<{ sortKey: keyof EmployeeStat; label: React.ReactNode; centered?: boolean }> = ({ sortKey, label, centered = false }) => (
         <th className={`p-2 cursor-pointer ${centered ? 'text-center' : 'text-left'}`} onClick={() => requestSort(sortKey)}>
@@ -383,6 +537,7 @@ const OverallView: React.FC<{employees: Profile[], onManageEntries: () => void}>
     return (
         <div className="space-y-6">
              <SummaryHeader onRangeUpdate={onRangeUpdate} onCustomMonthChange={onCustomMonthChange} customMonthDate={dateRange.start} title={t.overallSummary} onManageEntries={onManageEntries}/>
+            <TodaysShifts selectedEmployee={null} allEmployees={employees} />
             <MonthlySummary entries={allEntries} />
             <div className="bg-white dark:bg-gray-800/50 rounded-lg shadow-md p-4">
                 <h3 className="font-bold text-lg mb-4 text-gray-700 dark:text-gray-300">{t.employeeLeaderboard}</h3>

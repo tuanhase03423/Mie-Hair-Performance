@@ -125,15 +125,10 @@ const Header: React.FC<HeaderProps> = ({ session, profile, handleSignOut, onSign
         onEndShift={onEndShift}
         dataVersion={dataVersion}
       />
-      <div className="container mx-auto px-4 h-16 grid grid-cols-3 items-center">
+      <div className="container mx-auto px-4 py-2 md:py-0 md:h-16 flex flex-wrap items-center">
         
-        {/* Left Side */}
-        <div className="flex justify-start">
-            {session && profile?.role === 'admin' && <AdminViewToggle isAdminView={isAdminView} setIsAdminView={setIsAdminView} />}
-        </div>
-        
-        {/* Center Logo (All Screens) */}
-        <div className="flex justify-center">
+        {/* Center Logo (spans full width on mobile, takes middle on desktop) */}
+        <div className="w-full md:flex-1 flex justify-center order-1 md:order-2 mb-2 md:mb-0">
             <div 
               className="flex items-center gap-2 cursor-pointer" 
               onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
@@ -146,9 +141,14 @@ const Header: React.FC<HeaderProps> = ({ session, profile, handleSignOut, onSign
               </span>
             </div>
         </div>
+
+        {/* Left Side (half width on mobile, auto on desktop) */}
+        <div className="w-1/2 md:flex-1 flex justify-start order-2 md:order-1">
+            {session && profile?.role === 'admin' && <AdminViewToggle isAdminView={isAdminView} setIsAdminView={setIsAdminView} />}
+        </div>
         
-        {/* Right Side */}
-        <div className="flex justify-end items-center space-x-3 col-start-3">
+        {/* Right Side (half width on mobile, auto on desktop) */}
+        <div className="w-1/2 md:flex-1 flex justify-end items-center space-x-3 order-3 md:order-3">
           {session ? (
             <UserMenu session={session} profile={profile} onAccountClick={onAccountClick} handleSignOut={handleSignOut} />
           ) : (
